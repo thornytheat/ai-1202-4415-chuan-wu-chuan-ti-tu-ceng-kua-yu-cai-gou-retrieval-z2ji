@@ -12,6 +12,7 @@ OUTPUT = 'coating_lots'
 def assemble(formulation_order, formulation_order_terms, coating_hits, paint_review, quote_summary, binding, lookup):
     stocklot_result = quote_summary.describe()
     coating_candidates = stocklot_result.pop('items')
+    endorsement_report = stocklot_result.pop('endorsement_adjudication', None)
     response = {'coating_lots':coating_candidates,'outcome':stocklot_result.pop('status'),'details':stocklot_result}
     response.update(request_id=formulation_order['request_id'],subject=formulation_order['subject'],as_of=formulation_order['at'])
     response['binding'] = binding.describe()
@@ -22,6 +23,14 @@ def assemble(formulation_order, formulation_order_terms, coating_hits, paint_rev
     response['referenced_receipt'] = formulation_order.get('from_request') if formulation_order_terms.continuation else None
     response['context_terms'] = tuple(dict.fromkeys((*formulation_order_terms.terms,*formulation_order_terms.context_terms)))
     response['selection'] = lookup(coating_candidates,formulation_order,stocklot_result)
+    if endorsement_report is not None:
+        response['endorsements'] = endorsement_report
+        applied = list(endorsement_report.get('applied', ()))
+        response['endorsed_lots'] = applied
+        response['approved_lots'] = applied
+    else:
+        response['endorsed_lots'] = []
+        response['approved_lots'] = []
     return response
 
 

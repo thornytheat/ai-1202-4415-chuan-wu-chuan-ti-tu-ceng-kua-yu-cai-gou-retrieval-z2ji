@@ -45,6 +45,10 @@ class LotRegistryCatalog:
         latest = lot_register_transaction.edition('catalog')
         head = restore_heads(baseline.value, latest.value)
         lot_register_edition = lot_register_transaction.append('catalog', quote_summary_form.get('expected_generation'), quote_summary_form.get('effective_at'), head)
+        # 回滚是新的信任边界：早于本次回滚锚定的批次认可不得继续影响新询价。
+        lot_register_transaction.record_catalog_rollback(
+            lot_register_edition.generation, desired, lot_register_edition.starts,
+            lot_register_edition.starts, {'target_generation': desired, 'source_generation': latest.generation})
         return {'restored_from': desired, 'edition': lot_register_edition.marker}
 
     def at(self, lot_register_transaction, at):

@@ -19,6 +19,9 @@
   "actions": [
     "acknowledge"
   ],
+  "endorsement_enabled": true,
+  "endorsement_boost": "prefer",
+  "endorsement_subject_scope": true,
   "shared_history": false,
   "citations": false,
   "collective_amount": true,

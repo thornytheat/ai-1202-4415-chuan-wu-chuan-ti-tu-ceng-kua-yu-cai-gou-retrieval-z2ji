@@ -6,17 +6,21 @@ from math import log1p
 from .contracts import StockBundlesDecision, StockBundlesLine
 
 
-def ordered(coating_candidates, penalty):
-    return sorted(coating_candidates, key=lambda item: (*penalty(item), -item.match.relevance, item.lot_reference))
+def ordered(coating_candidates, penalty, endorsed=None):
+    endorsed = endorsed or {}
+    return sorted(coating_candidates, key=lambda item: (0 if item.lot_reference in endorsed else 1,
+                                                       *penalty(item), -item.match.relevance, item.lot_reference))
 
 
-def allocate(coating_candidates, limit, amount, reason):
+def allocate(coating_candidates, limit, amount, reason, endorsed=None):
     remaining = amount
     accepted = []
+    endorsed = endorsed or {}
     for coating_candidate in coating_candidates:
         allocated = min(remaining, coating_candidate.entry.stocked_litres)
         if allocated > 0:
-            accepted.append(StockBundlesLine(coating_candidate, allocated, reason))
+            accepted.append(StockBundlesLine(coating_candidate, allocated, reason,
+                                             endorsement=endorsed.get(coating_candidate.lot_reference)))
             remaining -= allocated
         if remaining == 0 or len(accepted) == limit:
             break
@@ -51,20 +55,24 @@ def plan(coating_candidates, view, settings):
 
 def decide(coating_candidates, view, settings):
     litres = view.demand.amount
+    endorsed = {signal['lot_reference']: signal for signal in getattr(view, 'endorsements', ()) or ()}
     batches = ordered(coating_candidates, lambda item: ('mixed_lot' in item.entry.coating_flags, item.feature.value,
-                                                -item.entry.stocked_litres, -item.entry.certificate_grade))
+                                                -item.entry.stocked_litres, -item.entry.certificate_grade), endorsed)
     by_partner = {}
     for item in batches:
         by_partner.setdefault(item.entry.coating_family, []).append(item)
     # Coatings used on the same hull must share the partner's compatible batch family.
     alternates = []
     for partner, group in by_partner.items():
-        formula, remaining = allocate(group, view.limit, litres, 'compatible_coat_batch')
+        formula, remaining = allocate(group, view.limit, litres, 'compatible_coat_batch', endorsed)
         latest = max((line.candidate.feature.value for line in formula), default=0)
-        alternates.append((remaining, latest, len(formula), partner, formula))
-    missing, latest, _, partner, formula = min(alternates, key=lambda choice: choice[:4])
+        endorsed_family = any(line.candidate.lot_reference in endorsed for line in formula)
+        alternates.append((0 if endorsed_family else 1, remaining, latest, len(formula), partner, formula))
+    # 有效认可先在族间给出确定性偏好；无认可时首键恒定，原有业务裁决顺序不变。
+    _, missing, latest, _, partner, formula = min(alternates, key=lambda choice: choice[:5])
     return StockBundlesDecision(formula, 'lot_combined' if not missing else 'partial_quantity',
-                    details={'batch_family': partner, 'unavailable_litres': missing, 'latest_delivery_hours': latest})
+                    details={'batch_family': partner, 'unavailable_litres': missing, 'latest_delivery_hours': latest,
+                             'endorsed_family': partner if any(line.endorsement for line in formula) else None})
 
 
 def explain(plan, coating_candidates, view):

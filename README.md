@@ -38,4 +38,4 @@ docker compose exec app python3 -m unittest
 docker compose down
 ```
 
-使用 `POST /api/coating` 提交查询，`GET /api/coating/receipt?request_id=…` 回读判断，`POST /api/coating/feedback` 记反馈。变更接口需要 `SEARCH_OPERATOR_KEY`。通过 `SEARCH_READER_KEYS` 配置可读取授权条目的身份。两项均由环境注入。查询与管理的字段字典见 [接口与运行数据](docs/SPEC.md)。
+使用 `POST /api/coating` 提交查询，`GET /api/coating/receipt?request_id=…` 回读判断，`POST /api/coating/feedback` 记反馈。`POST /api/coating/endorsement` 在回执上认可批次并固化选批依据，`POST /api/coating/endorsement/withdraw` 幂等撤回，`GET /api/coating/endorsements` 回读依据台账；认可会影响后续检索排序，撤回、目录回滚、配方变更或证明未补齐时由系统裁定停用。变更接口需要 `SEARCH_OPERATOR_KEY`。通过 `SEARCH_READER_KEYS` 配置可读取授权条目的身份。两项均由环境注入。查询与管理的字段字典见 [接口与运行数据](docs/SPEC.md)。

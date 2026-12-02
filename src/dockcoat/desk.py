@@ -11,6 +11,10 @@ from .delivery_forecast.service import DeliveryForecastObservations, freshness, 
 from .stock_bundles.service import StockBundlesDeskDecision
 from .quote_manifest.contracts import QuoteManifestBinding
 from .quote_manifest.service import QuoteManifestReceipts
+from .quote_manifest.contracts import QuoteManifestAction
+from .endorsement.service import EndorsementService
+from .endorsement.contracts import (EndorsementRequest, WithdrawalRequest,
+                                    is_endorsement_kind, is_withdrawal_kind)
 
 
 
@@ -26,6 +30,7 @@ class CoatingDesk:
         self.features = DeliveryForecastObservations(settings)
         self.decider = StockBundlesDeskDecision(settings)
         self.receipts = QuoteManifestReceipts(settings)
+        self.endorsements = EndorsementService(settings, self.catalog)
         self.experiments = None
         self.commands = {'stage': self.catalog.stage, 'publish': self.catalog.publish, 'restore': self.catalog.restore,
                          'lexicon': self.rewrite.update, 'restrictions': self.policies.update,
@@ -114,21 +119,27 @@ class CoatingDesk:
         usable = [quote_summary_form for quote_summary_form in gates.accepted if quote_summary_form.lot_reference in recalled]
         freight_eta_observed, values = self.features.at(lot_register_transaction,usable,requested_at)
         revisions['observations'] = freight_eta_observed
-        quote_summary_selection = self.decide_live(lot_register_transaction, formulation_order_demand, formulation_order, live, revisions, now, rewritten, recall, usable, values)
+        endorsement_report = self.endorsements.adjudicate(
+            lot_register_transaction, buyer, formulation_order['subject'], requested_at, published, revisions['catalog'])
+        quote_summary_selection = self.decide_live(lot_register_transaction, formulation_order_demand, formulation_order, live, revisions, now, rewritten, recall, usable, values, endorsement_report)
         revisions_used = QuoteManifestBinding(revisions,live,recall.context_key)
         return self.receipts.write(lot_register_transaction,buyer,formulation_order,digest,rewritten,recall,gates,quote_summary_selection,revisions_used)
 
-    def decide_live(self, lot_register_transaction, formulation_order_demand, formulation_order, live, revisions, now, words, recall, coating_entries, values):
+    def decide_live(self, lot_register_transaction, formulation_order_demand, formulation_order, live, revisions, now, words, recall, coating_entries, values, endorsement_report=None):
         when = formulation_order['at']
         batch_events = self.receipts.history(lot_register_transaction, formulation_order_demand.actor, formulation_order['subject'], when)
         trial = self.experiments
         control = trial.assignment(lot_register_transaction, formulation_order, formulation_order_demand, when, now) if trial else None
-        picked = self.decider.choose(coating_entries,recall.matches,values,words,formulation_order_demand,formulation_order,when,batch_events,control)
+        effective_endorsements = endorsement_report.effective_signals() if endorsement_report is not None else ()
+        picked = self.decider.choose(coating_entries,recall.matches,values,words,formulation_order_demand,formulation_order,when,batch_events,control,
+                                     endorsements=effective_endorsements)
         if trial and picked.lines:
             revisions['experiments'] = live['experiments']
             trial.log_display(lot_register_transaction,control,picked.details['routing'],now)
         picked.details['signal_summary'] = selection_counts(values)
         picked.details['signal_freshness'] = freshness(values,self.settings['feature_ttl'])
+        if endorsement_report is not None:
+            picked.details['endorsement_adjudication'] = endorsement_report.describe()
         return picked
 
     def receipt(self, buyer, request_id):
@@ -138,7 +149,71 @@ class CoatingDesk:
             return self.receipts.recheck(lot_register_transaction, stocklot_result, buyer, now, self.catalog, self.policies)
 
     def feedback(self, buyer, quote_summary_form):
+        buyer = key(buyer, 'actor')
+        kind = quote_summary_form.get('kind') if isinstance(quote_summary_form, dict) else None
+        if isinstance(kind, str) and is_withdrawal_kind(kind):
+            return self.withdraw_endorsement(buyer, quote_summary_form)
+        if isinstance(kind, str) and is_endorsement_kind(kind) and kind != 'acknowledge':
+            return self.endorse(buyer, quote_summary_form)
         with self.ledger.transaction(writing=True) as lot_register_transaction:
             now = self.clock()
-            return self.receipts.feedback(lot_register_transaction, buyer, quote_summary_form, now, self._live(lot_register_transaction, now),
+            live = self._live(lot_register_transaction, now)
+            answer = self.receipts.feedback(lot_register_transaction, buyer, quote_summary_form, now, live,
                                           lambda stocklot_result: self.receipts.recheck(lot_register_transaction, stocklot_result, buyer, now, self.catalog, self.policies))
+            if isinstance(kind, str) and is_endorsement_kind(kind):
+                action = QuoteManifestAction.read(quote_summary_form)
+                if answer.get('duplicate'):
+                    endorsement = self.endorsements.get_view(lot_register_transaction, buyer, action.action_id)
+                else:
+                    receipt = self.receipts.retrieve(lot_register_transaction, buyer, action.request_id, live)
+                    receipt = self.receipts.recheck(lot_register_transaction, receipt, buyer, now, self.catalog, self.policies)
+                    request = EndorsementRequest(action.action_id, action.request_id, action.item_id or '', action.note, now)
+                    endorsement = self.endorsements.record(lot_register_transaction, buyer, request, receipt, now)
+                answer['endorsement'] = endorsement
+            return answer
+
+    def endorse(self, buyer, quote_summary_form):
+        """在已签发的涂层询价回执上认可一个批次，并固化选批依据。"""
+        buyer = key(buyer, 'actor')
+        with self.ledger.transaction(writing=True) as lot_register_transaction:
+            now = self.clock()
+            request = EndorsementRequest.read(quote_summary_form)
+            live = self._live(lot_register_transaction, now)
+            receipt = self.receipts.retrieve(lot_register_transaction, buyer, request.request_id, live)
+            receipt = self.receipts.recheck(lot_register_transaction, receipt, buyer, now, self.catalog, self.policies)
+            view = self.endorsements.record(lot_register_transaction, buyer, request, receipt, request.happened or now)
+            return {'endorsement': view, 'action_id': request.endorsement_id,
+                    'endorsement_id': request.endorsement_id, 'basis': view['basis'],
+                    'selection_basis': view['basis'], 'reason': view['basis'].get('basis_text'),
+                    'recorded_at': view['recorded_at'], 'duplicate': bool(view.get('duplicate'))}
+
+    # 语义别名，方便不同调用方按领域语言命名。
+    approve_batch = endorse
+    approve = endorse
+    record_endorsement = endorse
+
+    def withdraw_endorsement(self, buyer, quote_summary_form):
+        """撤回一笔误认；同一撤回键的并发/重复重试只生效一次。"""
+        buyer = key(buyer, 'actor')
+        with self.ledger.transaction(writing=True) as lot_register_transaction:
+            now = self.clock()
+            request = WithdrawalRequest.read(quote_summary_form)
+            return self.endorsements.withdraw(lot_register_transaction, buyer, request, request.happened or now)
+
+    revoke_endorsement = withdraw_endorsement
+    withdraw_acknowledgement = withdraw_endorsement
+    withdraw = withdraw_endorsement
+    revoke = withdraw_endorsement
+
+    def endorsement_list(self, buyer, request_id=None, subject=None):
+        buyer = key(buyer, 'actor')
+        with self.ledger.transaction() as lot_register_transaction:
+            views = self.endorsements.list_views(
+                lot_register_transaction, buyer,
+                request_id=key(request_id, 'request_id') if request_id else None, subject=subject)
+            return {'endorsements': views, 'count': len(views)}
+
+    endorsement_history = endorsement_list
+    list_endorsements = endorsement_list
+    endorsements_list = endorsement_list
+    get_endorsements = endorsement_list

@@ -9,7 +9,7 @@ class StockBundlesDeskDecision:
     def __init__(self, settings):
         self.settings = settings
 
-    def choose(self, coating_entries, coating_hits, freight_eta_signals, inquiry, formulation_order_demand, formulation_order, at, batch_events, control=None):
+    def choose(self, coating_entries, coating_hits, freight_eta_signals, inquiry, formulation_order_demand, formulation_order, at, batch_events, control=None, endorsements=()):
         by_identifier = {coating.lot_reference: coating for coating in coating_entries}
         coating_candidates = []
         for match in coating_hits:
@@ -19,7 +19,7 @@ class StockBundlesDeskDecision:
                 raise Problem('candidate_context_changed', 'inconsistent catalog, retrieval or feature input', 409)
             coating_candidates.append(StockBundlesCandidate(item, match, freight_eta_feature))
         environment = StockBundlesDecisionInput(inquiry, formulation_order_demand, at, formulation_order['limit'], formulation_order['subject'],
-                                    formulation_order['request_id'], tuple(batch_events), control or {})
+                                    formulation_order['request_id'], tuple(batch_events), control or {}, tuple(endorsements))
         quote_summary_selection = plan(tuple(coating_candidates), environment, self.settings)
         self.validate(quote_summary_selection, by_identifier, environment)
         quote_summary_selection.details['allocation_notes'] = explain(quote_summary_selection, coating_candidates, environment)

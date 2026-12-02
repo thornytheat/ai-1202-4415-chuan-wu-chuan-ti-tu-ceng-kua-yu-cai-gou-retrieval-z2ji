@@ -40,7 +40,9 @@ class Service(ThreadingHTTPServer):
 
     def routes(self):
         base = ['GET /healthz', 'GET /routes', f'POST {ROOT_ROUTE}', f'GET {ROOT_ROUTE}/receipt?request_id=…',
-                f'POST {ROOT_ROUTE}/feedback', 'GET /api/admin/editions']
+                f'POST {ROOT_ROUTE}/feedback', f'POST {ROOT_ROUTE}/endorsement',
+                f'POST {ROOT_ROUTE}/endorsement/withdraw', f'GET {ROOT_ROUTE}/endorsements?request_id=…',
+                'GET /api/admin/editions']
         return base + [f'POST /api/admin/{name}' for name in self.desk.commands]
 
 
@@ -105,6 +107,32 @@ class JSONHandler(BaseHTTPRequestHandler):
                     return registry.search(self.payload(),principal)
                 case 'POST','feedback':
                     return registry.feedback(principal,self.payload())
+                case 'POST','endorsement':
+                    return registry.endorse(principal,self.payload())
+                case 'POST','endorsements':
+                    return registry.endorse(principal,self.payload())
+                case 'POST','endorse':
+                    return registry.endorse(principal,self.payload())
+                case 'POST','endorsement/withdraw':
+                    return registry.withdraw_endorsement(principal,self.payload())
+                case 'POST','endorsements/withdraw':
+                    return registry.withdraw_endorsement(principal,self.payload())
+                case 'POST','withdraw':
+                    return registry.withdraw_endorsement(principal,self.payload())
+                case 'POST','revoke':
+                    return registry.withdraw_endorsement(principal,self.payload())
+                case 'GET','endorsements':
+                    query = parse_qs(parsed.query,strict_parsing=True,max_num_fields=8,keep_blank_values=True)
+                    ids = query.get('request_id',())
+                    if len(ids) > 1:
+                        raise Problem('invalid_request_id','at most one request_id',400)
+                    return registry.endorsement_list(principal, request_id=ids[0] if ids else None)
+                case 'GET','endorsement':
+                    query = parse_qs(parsed.query,strict_parsing=True,max_num_fields=8,keep_blank_values=True)
+                    ids = query.get('request_id',())
+                    if len(ids) > 1:
+                        raise Problem('invalid_request_id','at most one request_id',400)
+                    return registry.endorsement_list(principal, request_id=ids[0] if ids else None)
                 case 'GET','receipt':
                     query = parse_qs(parsed.query,strict_parsing=True,max_num_fields=8,keep_blank_values=True)
                     ids = query.get('request_id',())

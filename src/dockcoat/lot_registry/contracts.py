@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 
+from ..provenance import Provenance, extract_provenance
 from ..storage import Problem, as_object, key, many, number, whole
 
 MEASURE = 'litres'
@@ -28,6 +29,7 @@ class LotRegistryEntry:
     certificate_grade: float
     coating_flags: tuple[str, ...]
     coating_family: str
+    provenance: Provenance | None = None
 
     @classmethod
     def read(cls, raw):
@@ -45,11 +47,16 @@ class LotRegistryEntry:
             package_litres=number(lot_register_row.get(MEASURE), MEASURE), standard_lead_hours=number(lot_register_row.get('fallback'), 'fallback'),
             certificate_grade=number(lot_register_row.get('quality'), 'quality', 0.0, 1.0), coating_flags=words(lot_register_row, 'flags'),
             coating_family=key(lot_register_row.get('partner', lot_register_row.get('source')), 'partner'),
+            provenance=extract_provenance(lot_register_row),
         )
 
     @classmethod
     def from_snapshot(cls, lot_register_row):
-        return cls(**(lot_register_row | {field: tuple(lot_register_row[field]) for field in ('formulation_labels', 'purchase_roles', 'coating_flags')}))
+        document = dict(lot_register_row)
+        provenance = document.get('provenance')
+        if isinstance(provenance, dict):
+            document['provenance'] = Provenance(**{field: provenance.get(field) for field in Provenance.__dataclass_fields__})
+        return cls(**(document | {field: tuple(lot_register_row[field]) for field in ('formulation_labels', 'purchase_roles', 'coating_flags')}))
 
 
 @dataclass(frozen=True)

@@ -37,6 +37,15 @@ def parser():
     feedback = commands.add_parser('feedback', help='record an action about a presented result')
     feedback.add_argument('input', type=Path)
     feedback.add_argument('--actor', default='reader')
+    endorse = commands.add_parser('endorse', help='endorse a batch on a signed coating receipt')
+    endorse.add_argument('input', type=Path)
+    endorse.add_argument('--actor', default='reader')
+    withdraw = commands.add_parser('withdraw', help='withdraw a mistaken batch endorsement')
+    withdraw.add_argument('input', type=Path)
+    withdraw.add_argument('--actor', default='reader')
+    endorsements = commands.add_parser('endorsements', help='list endorsement records and their selection basis')
+    endorsements.add_argument('--request-id')
+    endorsements.add_argument('--actor', default='reader')
     upload = commands.add_parser('load', help='apply a versioned operational document')
     upload.add_argument('operation', choices=('stage', 'publish', 'restore', 'lexicon', 'restrictions', 'observations'))
     upload.add_argument('input', type=Path)
@@ -79,7 +88,14 @@ def command(args):
         return
     if args.command == 'receipt':
         return engine.receipt(args.actor,args.request_id)
-    payload = document(args.input) if args.input else {'request_id':args.request_id,'text':args.text}
+    if args.command == 'endorsements':
+        return engine.endorsement_list(args.actor, request_id=args.request_id)
+    if args.command in ('endorse', 'withdraw'):
+        payload = document(args.input)
+        if args.command == 'endorse':
+            return engine.endorse(args.actor, payload)
+        return engine.withdraw_endorsement(args.actor, payload)
+    payload = document(args.input) if getattr(args, 'input', None) else {'request_id':args.request_id,'text':args.text}
     if args.command == 'load':
         return engine.manage(args.operation,payload)
     handler = {'feedback':lambda: engine.feedback(args.actor,payload),

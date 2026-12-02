@@ -85,6 +85,21 @@ CREATE TABLE IF NOT EXISTS actions (
     PRIMARY KEY(principal, action_id)
 );
 CREATE INDEX IF NOT EXISTS actions_item ON actions(item_id, kind, happened);
+CREATE TABLE IF NOT EXISTS endorsement_events (
+    principal TEXT NOT NULL, event_key TEXT NOT NULL, event_type TEXT NOT NULL,
+    endorsement_key TEXT NOT NULL, request_id TEXT NOT NULL, subject TEXT NOT NULL,
+    lot_reference TEXT NOT NULL, happened INTEGER NOT NULL, document TEXT NOT NULL CHECK(json_valid(document)),
+    PRIMARY KEY(principal, event_key)
+);
+CREATE INDEX IF NOT EXISTS endorsement_subject ON endorsement_events(principal, subject, happened);
+CREATE INDEX IF NOT EXISTS endorsement_target ON endorsement_events(endorsement_key, event_type);
+CREATE INDEX IF NOT EXISTS endorsement_lot ON endorsement_events(principal, lot_reference);
+CREATE TABLE IF NOT EXISTS catalog_rollbacks (
+    rollback_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    generation INTEGER NOT NULL, target_generation INTEGER NOT NULL,
+    effective_at INTEGER NOT NULL, happened INTEGER NOT NULL,
+    document TEXT NOT NULL CHECK(json_valid(document))
+);
 '''
 
 
@@ -190,3 +205,46 @@ class CoatingJournal:
     def save_action(self, buyer_principal, action_id, request_id, item_id, kind, happened, extra):
         statement = 'INSERT INTO actions(extra,happened,kind,item_id,request_id,action_id,principal) VALUES (?,?,?,?,?,?,?)'
         self.sql.execute(statement,[encoded(extra),happened,kind,item_id,request_id,action_id,buyer_principal])
+
+    def endorsement_event(self, buyer_principal, event_key):
+        coating_record = self.sql.execute(
+            'SELECT * FROM endorsement_events WHERE principal=? AND event_key=?',
+            (buyer_principal, event_key)).fetchone()
+        return dict(coating_record) if coating_record else None
+
+    def save_endorsement_event(self, *, buyer_principal, event_key, event_type, endorsement_key,
+                               request_id, subject, lot_reference, happened, document):
+        self.sql.execute('''INSERT INTO endorsement_events
+            (principal,event_key,event_type,endorsement_key,request_id,subject,lot_reference,happened,document)
+            VALUES (?,?,?,?,?,?,?,?,?)''',
+            (buyer_principal, event_key, event_type, endorsement_key, request_id, subject,
+             lot_reference, happened, document))
+
+    def endorsement_events(self, buyer_principal, *, subject=None, at=None, endorsement_key=None):
+        statement = 'SELECT * FROM endorsement_events WHERE principal=?'
+        values = [buyer_principal]
+        if subject is not None:
+            statement += ' AND subject=?'
+            values.append(subject)
+        if at is not None:
+            statement += ' AND happened<=?'
+            values.append(at)
+        if endorsement_key is not None:
+            statement += ' AND endorsement_key=?'
+            values.append(endorsement_key)
+        statement += ' ORDER BY happened ASC, rowid ASC'
+        return [dict(row) for row in self.sql.execute(statement, values).fetchall()]
+
+    def record_catalog_rollback(self, generation, target_generation, effective_at, happened, document):
+        cursor = self.sql.execute('''INSERT INTO catalog_rollbacks
+            (generation,target_generation,effective_at,happened,document) VALUES (?,?,?,?,?)''',
+            (generation, target_generation, effective_at, happened, encoded(document)))
+        return cursor.lastrowid
+
+    def catalog_rollbacks(self, at=None):
+        if at is None:
+            rows = self.sql.execute('SELECT * FROM catalog_rollbacks ORDER BY generation DESC, rollback_id DESC').fetchall()
+        else:
+            rows = self.sql.execute('SELECT * FROM catalog_rollbacks WHERE effective_at<=? '
+                                    'ORDER BY generation DESC, rollback_id DESC', (at,)).fetchall()
+        return [dict(row) for row in rows]
