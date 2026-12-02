@@ -1,0 +1,242 @@
+{
+  "catalog": {
+    "draft": "late-feed",
+    "expected_generation": 1,
+    "changes": [
+      {
+        "operation": "upsert",
+        "sequence": 2,
+        "identifier": "coating-new",
+        "title": "船体涂层现货桶",
+        "detail": "现货桶供船坞涂膜线更换，接受分批对账。",
+        "source": "登记点5",
+        "district": "南区",
+        "category": "底材乙",
+        "partner": "compatible-primer",
+        "tags": [
+          "船体涂层",
+          "船坞物料"
+        ],
+        "audience": [
+          "public"
+        ],
+        "opens": 1780000048,
+        "closes": 2051193840,
+        "capacity": 8,
+        "litres": 8.0,
+        "fallback": 18,
+        "quality": 0.95,
+        "flags": []
+      },
+      {
+        "identifier": "coating-training",
+        "operation": "withdraw",
+        "sequence": 2
+      },
+      {
+        "operation": "upsert",
+        "sequence": 0,
+        "identifier": "coating-west",
+        "title": "船体涂层灰底桶",
+        "detail": "灰底桶供应商只能按整组相同底材供货。",
+        "source": "登记点3",
+        "district": "北区",
+        "category": "底材甲",
+        "partner": "specialty-layer",
+        "tags": [
+          "船体涂层",
+          "船坞物料"
+        ],
+        "audience": [
+          "public"
+        ],
+        "opens": 1780000024,
+        "closes": 2051193720,
+        "capacity": 5,
+        "litres": 8.0,
+        "fallback": 18,
+        "quality": 0.76,
+        "flags": []
+      },
+      {
+        "operation": "upsert",
+        "sequence": 2,
+        "identifier": "coating-west",
+        "title": "船体涂层灰底桶",
+        "detail": "灰底桶供应商只能按整组相同底材供货。",
+        "source": "登记点3",
+        "district": "北区",
+        "category": "底材甲",
+        "partner": "specialty-layer",
+        "tags": [
+          "船体涂层",
+          "船坞物料"
+        ],
+        "audience": [
+          "public"
+        ],
+        "opens": 1780000024,
+        "closes": 2051193720,
+        "capacity": 8,
+        "litres": 8.0,
+        "fallback": 18,
+        "quality": 0.76,
+        "flags": []
+      },
+      {
+        "operation": "upsert",
+        "sequence": 2,
+        "identifier": "coating-west",
+        "title": "船体涂层灰底桶",
+        "detail": "灰底桶供应商只能按整组相同底材供货。",
+        "source": "登记点3",
+        "district": "北区",
+        "category": "底材甲",
+        "partner": "specialty-layer",
+        "tags": [
+          "船体涂层",
+          "船坞物料"
+        ],
+        "audience": [
+          "public"
+        ],
+        "opens": 1780000024,
+        "closes": 2051193720,
+        "capacity": 9,
+        "litres": 8.0,
+        "fallback": 18,
+        "quality": 0.76,
+        "flags": []
+      },
+      {
+        "operation": "upsert",
+        "sequence": 2,
+        "identifier": "coating-empty",
+        "title": "船体涂层增强桶",
+        "detail": "同一涂层批次须记录可兼容的颜色与粉化状态。",
+        "source": "登记点2",
+        "district": "中区",
+        "category": "底材乙",
+        "partner": "compatible-primer",
+        "tags": [
+          "船体涂层",
+          "船坞物料"
+        ],
+        "audience": [
+          "public"
+        ],
+        "opens": 1780000012,
+        "closes": 1780000000,
+        "capacity": 7,
+        "litres": 8.0,
+        "fallback": 18,
+        "quality": 0.83,
+        "flags": []
+      }
+    ]
+  },
+  "publication": {
+    "draft": "late-feed",
+    "effective_at": 1780000600
+  },
+  "lexicon": {
+    "expected_generation": 1,
+    "effective_at": 1780000600,
+    "entries": [
+      {
+        "source": "Hull coating",
+        "target": "",
+        "priority": 40
+      },
+      {
+        "source": "Hull coating",
+        "target": "船体涂层",
+        "priority": 23
+      },
+      {
+        "source": "船坞物料",
+        "target": "船体涂层",
+        "priority": 12
+      }
+    ]
+  },
+  "policy": {
+    "expected_generation": 1,
+    "effective_at": 1780000600,
+    "rules": [
+      {
+        "kind": "suspend",
+        "selector": "identifier",
+        "subject": "coating-north",
+        "opens": 1780000600,
+        "closes": 2051193600,
+        "reason": "coating_lot_recalled"
+      }
+    ]
+  },
+  "observations": {
+    "expected_generation": 1,
+    "effective_at": 1780000600,
+    "rows": [
+      {
+        "identifier": "coating-new",
+        "field": "lead_hours",
+        "sampled": 1780000590,
+        "received": 1780000615,
+        "schema": 2,
+        "unit": "h",
+        "value": 4,
+        "origin": "registered"
+      },
+      {
+        "identifier": "coating-central",
+        "field": "lead_hours",
+        "sampled": 1780000598,
+        "received": 1780000623,
+        "schema": 4,
+        "unit": "min",
+        "value": 0,
+        "origin": "registered"
+      },
+      {
+        "identifier": "coating-west",
+        "field": "lead_hours",
+        "sampled": 1780000900,
+        "received": 1780000925,
+        "schema": 2,
+        "unit": "h",
+        "value": 0,
+        "origin": "registered"
+      },
+      {
+        "identifier": "coating-west",
+        "field": "lead_hours",
+        "sampled": 1780000612,
+        "received": 1780000608,
+        "schema": 2,
+        "unit": "h",
+        "value": 20,
+        "origin": "registered"
+      },
+      {
+        "identifier": "coating-west",
+        "field": "unmapped_metric",
+        "sampled": 1780000240,
+        "received": 1780000265,
+        "schema": 2,
+        "unit": "h",
+        "value": 1,
+        "origin": "registered"
+      }
+    ]
+  },
+  "query": {
+    "request_id": "after-feed",
+    "subject": "sample-reader",
+    "text": "Hull coating",
+    "at": 1780000680,
+    "amount": 7,
+    "litres": 8.0,
+    "limit": 4
+  }
+}
